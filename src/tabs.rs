@@ -286,18 +286,62 @@ pub(super) fn maybe_auto_reclaim(browser: &Rc<RefCell<Browser>>) {
 }
 
 pub(super) fn discard_oldest_background(browser: &Rc<RefCell<Browser>>) {
-    let app = browser.borrow();
-    let id = app
-        .tabs
-        .iter()
-        .find(|tab| tab.id != app.active_id.unwrap_or(0) && tab.view.is_some())
-        .map(|tab| tab.id);
-    let Some(id) = id else {
-        app.status.set_text("No eligible live background tab");
-        return;
+    let (id, parent) = {
+        let app = browser.borrow();
+        let id = app
+            .tabs
+            .iter()
+            .find(|tab| tab.id != app.active_id.unwrap_or(0) && tab.view.is_some())
+            .map(|tab| tab.id);
+        let Some(id) = id else {
+            app.status.set_text("No eligible live background tab");
+            return;
+        };
+        (id, app.gtk_window.clone())
     };
-    drop(app);
-    discard_tab(browser, id, &format!("Discarded inactive tab {}", id));
+
+    let dialog = gtk::MessageDialog::new(
+        parent.as_ref(),
+        gtk::DialogFlags::MODAL | gtk::DialogFlags::DESTROY_WITH_PARENT,
+        gtk::MessageType::Warning,
+        gtk::ButtonsType::None,
+        "Discard inactive tab?",
+    );
+
+    dialog.set_secondary_text(Some(
+        "Discarding this tab may lose unsaved form input and other page state.",
+    ));
+    dialog.add_button("Cancel", gtk::ResponseType::Cancel);
+    dialog.add_button("Discard", gtk::ResponseType::Accept);
+    dialog.set_default_response(gtk::ResponseType::Cancel);
+
+    let app = Rc::clone(browser);
+    dialog.connect_response(move |dialog, response| {
+        dialog.close();
+
+        if !manual_discard_confirmed(response) {
+            return;
+        }
+
+        let eligible = {
+            let state = app.borrow();
+            state.active_id != Some(id)
+                && state
+                    .tabs
+                    .iter()
+                    .any(|tab| tab.id == id && tab.view.is_some())
+        };
+
+        if eligible {
+            discard_tab(&app, id, &format!("Discarded inactive tab {}", id));
+        } else {
+            app.borrow()
+                .status
+                .set_text("No eligible live background tab");
+        }
+    });
+
+    dialog.show_all();
 }
 
 pub(super) fn discard_tab(browser: &Rc<RefCell<Browser>>, id: u64, message: &str) {
@@ -450,5 +494,35 @@ pub(super) fn with_tab(browser: &Rc<RefCell<Browser>>, id: u64, action: impl FnO
     let app = browser.borrow();
     if let Some(tab) = app.tabs.iter().find(|tab| tab.id == id) {
         action(tab);
+    }
+}
+
+fn manual_discard_confirmed(response: gtk::ResponseType) -> bool {
+    response == gtk::ResponseType::Accept
+}
+
+#[cfg(test)]
+mod manual_discard_tests {
+    use super::*;
+
+    #[test]
+    fn explicit_accept_allows_manual_discard() {
+        assert!(manual_discard_confirmed(gtk::ResponseType::Accept));
+    }
+
+    #[test]
+    fn cancellation_does_not_allow_manual_discard() {
+        assert!(!manual_discard_confirmed(gtk::ResponseType::Cancel));
+    }
+
+    #[test]
+    fn dialog_dismissal_does_not_allow_manual_discard() {
+        for response in [
+            gtk::ResponseType::DeleteEvent,
+            gtk::ResponseType::Close,
+            gtk::ResponseType::None,
+        ] {
+            assert!(!manual_discard_confirmed(response));
+        }
     }
 }
