@@ -28,6 +28,7 @@ export function Modal({ label, onClose, children, className = '', width }: Modal
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
+        event.stopImmediatePropagation();
         onClose();
         return;
       }
@@ -51,9 +52,9 @@ export function Modal({ label, onClose, children, className = '', width }: Modal
       }
     };
 
-    window.addEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
     return () => {
-      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keydown', onKey, true);
       if (previous && document.contains(previous)) previous.focus();
     };
   }, [onClose]);

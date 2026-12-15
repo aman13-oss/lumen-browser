@@ -356,10 +356,8 @@ pub(super) fn build_view(
                         bridge::BrowserCommand::SaveNamedSession { name } => save_named_session(&app_for_ipc, &name),
                         bridge::BrowserCommand::RestoreNamedSession { name } => restore_named_session(&app_for_ipc, &name),
                         bridge::BrowserCommand::DeleteNamedSession { name } => delete_named_session(&app_for_ipc, &name),
-                        bridge::BrowserCommand::ClearHistory => {
-                            let mut app = app_for_ipc.borrow_mut();
-                            app.history.clear();
-                            persist_session(&app);
+                        bridge::BrowserCommand::ClearHistory { range } => {
+                            crate::privacy::clear_history(&app_for_ipc, range.as_deref().unwrap_or("all"));
                         }
                         bridge::BrowserCommand::ClearBrowsingData { range } => clear_browsing_data(&app_for_ipc, &range),
                         bridge::BrowserCommand::RemoveBookmark { url } => {

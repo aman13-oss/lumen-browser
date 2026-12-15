@@ -71,7 +71,9 @@ pub enum BrowserCommand {
     DeleteNamedSession {
         name: String,
     },
-    ClearHistory,
+    ClearHistory {
+        range: Option<String>,
+    },
     ClearBrowsingData {
         range: String,
     },
@@ -174,6 +176,25 @@ mod tests {
             assert!(parse_trusted(&body, Some("lumen-shell")).is_some());
             assert!(parse_trusted(&body.replace("42", "invalid"), Some("lumen-shell")).is_none());
         }
+    }
+
+    #[test]
+    fn history_clear_supports_optional_range_and_trusted_origin() {
+        let body = r#"{"kind":"browser-command","command":{"type":"clearHistory","range":"hour"}}"#;
+
+        assert!(matches!(
+            parse_trusted(body, Some("lumen-shell")),
+            Some(BrowserCommand::ClearHistory { range: Some(range) }) if range == "hour"
+        ));
+
+        assert!(parse_trusted(body, Some("https")).is_none());
+
+        let legacy = r#"{"kind":"browser-command","command":{"type":"clearHistory"}}"#;
+
+        assert!(matches!(
+            parse_trusted(legacy, Some("lumen-shell")),
+            Some(BrowserCommand::ClearHistory { range: None })
+        ));
     }
 
     #[test]

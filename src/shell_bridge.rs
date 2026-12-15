@@ -139,10 +139,8 @@ pub(super) fn apply_shell_command(browser: &Rc<RefCell<Browser>>, command: bridg
             restore_named_session(browser, &name)
         }
         bridge::BrowserCommand::DeleteNamedSession { name } => delete_named_session(browser, &name),
-        bridge::BrowserCommand::ClearHistory => {
-            let mut app = browser.borrow_mut();
-            app.history.clear();
-            persist_session(&app);
+        bridge::BrowserCommand::ClearHistory { range } => {
+            crate::privacy::clear_history(browser, range.as_deref().unwrap_or("all"));
         }
         bridge::BrowserCommand::ClearBrowsingData { range } => clear_browsing_data(browser, &range),
         bridge::BrowserCommand::RemoveBookmark { url } => {

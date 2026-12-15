@@ -1,3 +1,4 @@
+import { ClearDataDialog } from '../pages/ClearDataDialog';
 import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { Check, ChevronRight, Database, Download, Lock, Monitor, Moon, Plus, RefreshCw, Route, Search, Settings, Shield, PanelRightClose, PanelRightOpen, ShieldCheck, SlidersHorizontal, Sun, Upload, X } from 'lucide-react';
@@ -20,6 +21,7 @@ export function SettingsChrome({ state, bridge }: { state: BrowserState; bridge:
   const [shortcutSearch, setShortcutSearch] = useState('');
   const [sessionName, setSessionName] = useState('');
   const [dataRange, setDataRange] = useState<'hour' | 'day' | 'week' | 'month' | 'all'>('all');
+  const [clearDataOpen, setClearDataOpen] = useState(false);
   const settingsFile = useRef<HTMLInputElement>(null);
   const currentProvider = state.searchProvider ?? DEFAULT_SEARCH_PROVIDER;
   const isPresetProvider = searchEngines.some((engine) => engine.url === currentProvider);
@@ -418,7 +420,19 @@ export function SettingsChrome({ state, bridge }: { state: BrowserState; bridge:
       <SettingCard title="Data" description="Clear history, cookies, site storage and cached files.">
         <SettingsRow label="Clear browsing data">
           <Picker label="Time range" value={dataRange} options={dataRangeOptions} onChange={setDataRange} />
-          <Button variant="secondary" onClick={() => bridge.dispatch({ type: 'clearBrowsingData', range: dataRange })}>Clear data</Button>
+          <Button variant="secondary" onClick={() => setClearDataOpen(true)}>
+              Clear data
+            </Button>
+            {clearDataOpen ? (
+              <ClearDataDialog
+                rangeLabel={dataRangeOptions.find((option) => option.value === dataRange)?.label ?? 'All time'}
+                onCancel={() => setClearDataOpen(false)}
+                onConfirm={() => {
+                  bridge.dispatch({ type: 'clearBrowsingData', range: dataRange });
+                  setClearDataOpen(false);
+                }}
+              />
+            ) : null}
         </SettingsRow>
         <SettingsRow label="Site data" description="Inspect and clear stored data for websites.">
           <Button variant="secondary" onClick={() => bridge.dispatch({ type: 'openSiteData' })}>Inspect site data</Button>

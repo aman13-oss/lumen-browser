@@ -132,7 +132,13 @@ export class MockBridge implements BrowserBridge {
         break;
       }
       case 'deleteNamedSession': this.state.namedSessions = (this.state.namedSessions ?? []).filter((item) => item.name !== command.name); break;
-      case 'clearHistory': this.state.history = []; break;
+      case 'clearHistory': {
+        const range = command.range ?? 'all';
+        const seconds = { hour: 3600, day: 86400, week: 604800, month: 2592000, all: 0 }[range];
+        const cutoff = Math.floor(Date.now() / 1000) - seconds;
+        this.state.history = range === 'all' ? [] : (this.state.history ?? []).filter((item) => item.visited_at < cutoff);
+        break;
+      }
       case 'clearBrowsingData': this.state.history = []; break;
       case 'removeBookmark': this.state.bookmarks = (this.state.bookmarks ?? []).filter((item) => item.url !== command.url); break;
       case 'importBookmarks': this.state.bookmarks = [...(this.state.bookmarks ?? []), ...command.items.map((item) => ({ ...item, added_at: Date.now() }))]; break;

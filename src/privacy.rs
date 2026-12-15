@@ -146,6 +146,35 @@ pub(super) fn show_site_data(browser: &Rc<RefCell<Browser>>) {
     window.show_all();
 }
 
+pub(super) fn clear_history(browser: &Rc<RefCell<Browser>>, range: &str) {
+    let seconds = match range {
+        "hour" => 60 * 60,
+        "day" => 24 * 60 * 60,
+        "week" => 7 * 24 * 60 * 60,
+        "month" => 30 * 24 * 60 * 60,
+        "all" => 0,
+        _ => return,
+    };
+
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_secs())
+        .unwrap_or_default();
+
+    {
+        let mut app = browser.borrow_mut();
+        if range == "all" {
+            app.history.clear();
+        } else {
+            let cutoff = now.saturating_sub(seconds);
+            app.history.retain(|entry| entry.visited_at < cutoff);
+        }
+        persist_session(&app);
+    }
+
+    notify_shell(browser);
+}
+
 pub(super) fn clear_browsing_data(browser: &Rc<RefCell<Browser>>, range: &str) {
     let range = range.to_string();
     let seconds = match range.as_str() {

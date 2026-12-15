@@ -100,7 +100,7 @@ export type BrowserCommand =
   | { type: 'saveNamedSession'; name: string }
   | { type: 'restoreNamedSession'; name: string }
   | { type: 'deleteNamedSession'; name: string }
-  | { type: 'clearHistory' }
+  | { type: 'clearHistory'; range?: 'hour' | 'day' | 'week' | 'month' | 'all' }
   | { type: 'clearBrowsingData'; range: 'hour' | 'day' | 'week' | 'month' | 'all' }
   | { type: 'removeBookmark'; url: string }
   | { type: 'importBookmarks'; items: { title: string; url: string; added_at: number }[] }

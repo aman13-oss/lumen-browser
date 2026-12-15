@@ -1,3 +1,4 @@
+import { ClearDataDialog } from './ClearDataDialog';
 import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { AlertCircle, ArrowUpRight, Bookmark, CheckCircle2, Clock, Database, Download, ExternalLink, Folder, Grid2X2, List, Loader2, Lock, Shield, ShieldCheck, Trash2, Upload, X } from 'lucide-react';
@@ -10,6 +11,7 @@ import { SettingCard } from '../settings/SettingsComponents';
 
 export function PagePanel({ state, bridge }: { state: BrowserState; bridge: BrowserBridge }) {
   const [dataRange, setDataRange] = useState<'hour' | 'day' | 'week' | 'month' | 'all'>('all');
+  const [clearDataOpen, setClearDataOpen] = useState(false);
   const [downloadDirectory, setDownloadDirectory] = useState(state.downloadsDirectory ?? '');
   const [downloadFilter, setDownloadFilter] = useState<'all' | 'active' | 'complete' | 'failed'>('all');
   const [bookmarkFolder, setBookmarkFolder] = useState('all');
@@ -66,10 +68,10 @@ export function PagePanel({ state, bridge }: { state: BrowserState; bridge: Brow
   };
 
   const renderDownloads = (query: string) => {
-    const needle = query.toLowerCase();
+    const needle = query.trim().toLowerCase();
     const downloads = state.downloads.filter((item) => {
       if (needle && !item.name.toLowerCase().includes(needle)) return false;
-      if (downloadFilter === 'active') return item.status === 'downloading';
+      if (downloadFilter === 'active') return (item.status ?? 'downloading') === 'downloading';
       if (downloadFilter === 'complete') return item.status === 'complete';
       if (downloadFilter === 'failed') return item.status === 'failed' || item.status === 'cancelled';
       return true;
@@ -79,7 +81,7 @@ export function PagePanel({ state, bridge }: { state: BrowserState; bridge: Brow
         <div className="filter-bar">
           {([
             { value: 'all', label: 'All', count: state.downloads.length },
-            { value: 'active', label: 'Active', count: state.downloads.filter((item) => item.status === 'downloading').length },
+            { value: 'active', label: 'Active', count: state.downloads.filter((item) => (item.status ?? 'downloading') === 'downloading').length },
             { value: 'complete', label: 'Completed', count: state.downloads.filter((item) => item.status === 'complete').length },
             { value: 'failed', label: 'Failed', count: state.downloads.filter((item) => item.status === 'failed' || item.status === 'cancelled').length },
           ] as const).map((filter) => (
@@ -87,6 +89,7 @@ export function PagePanel({ state, bridge }: { state: BrowserState; bridge: Brow
               key={filter.value}
               type="button"
               className={`filter-chip${downloadFilter === filter.value ? ' active' : ''}`}
+              aria-pressed={downloadFilter === filter.value}
               onClick={() => setDownloadFilter(filter.value)}
             >
               {filter.label}<span>{filter.count}</span>
@@ -99,7 +102,7 @@ export function PagePanel({ state, bridge }: { state: BrowserState; bridge: Brow
         {downloads.length ? (
           <div className="download-cards">
             {downloads.map((item) => {
-              const progress = Math.round((item.progress ?? 0) * 100);
+              const progress = Math.min(100, Math.max(0, Math.round((item.progress ?? 0) * 100)));
               const status = item.status ?? 'downloading';
               return (
                 <article key={item.id} className={`download-card${status === 'complete' ? ' complete' : ''}`}>
@@ -108,7 +111,15 @@ export function PagePanel({ state, bridge }: { state: BrowserState; bridge: Brow
                   </span>
                   <div className="download-card__body">
                     <strong title={item.name}>{item.name}</strong>
-                    <small>{item.error || item.bytes || status}</small>
+                    <small>
+                      {status === 'downloading' ? `Downloading · ${progress}%`
+                        : status === 'complete' ? 'Completed'
+                        : status === 'failed' ? 'Failed'
+                        : status === 'cancelled' ? 'Cancelled'
+                        : status}
+                      {item.bytes ? ` · ${item.bytes}` : ''}
+                    </small>
+                    {item.error ? <small className="download-error">{item.error}</small> : null}
                     {status === 'downloading' ? (
                       <div className="progress" role="progressbar" aria-label={`Downloading ${item.name}`} aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>
                         <span style={{ width: `${progress}%` }} />
@@ -126,7 +137,8 @@ export function PagePanel({ state, bridge }: { state: BrowserState; bridge: Brow
             })}
           </div>
         ) : (
-          <EmptyState icon={<Icon as={Download} size="lg" />} title="Nothing here yet" description="Downloads you start will appear here with live progress." />
+          <EmptyState icon={<Icon as={Download} size="lg" />} title={needle || downloadFilter !== 'all' ? 'No matching downloads' : 'No downloads yet'}
+            description={needle || downloadFilter !== 'all' ? 'Try another search or change the status filter.' : 'Downloads you start will appear here with live progress.'} />
         )}
         <SettingCard title="Save location">
           <SettingsRow label="Download folder" description={state.downloadsDirectory || 'System Downloads folder'}>
@@ -141,7 +153,7 @@ export function PagePanel({ state, bridge }: { state: BrowserState; bridge: Brow
   };
 
   const renderHistory = (query: string) => {
-    const needle = query.toLowerCase();
+    const needle = query.trim().toLowerCase();
     const entries = (state.history ?? []).slice().reverse().filter((item) => !needle || `${item.title} ${item.url}`.toLowerCase().includes(needle));
     const groups = new Map<string, typeof entries>();
     const now = new Date();
@@ -161,7 +173,7 @@ export function PagePanel({ state, bridge }: { state: BrowserState; bridge: Brow
     return (
       <div className="history-page">
         <div className="filter-bar">
-          <span className="filter-summary">{entries.length} {entries.length === 1 ? 'page' : 'pages'}</span>
+          <span className="filter-summary" role="status">{entries.length} {entries.length === 1 ? 'page' : 'pages'}</span>
           <div className="filter-bar__spacer" />
           <Button variant="secondary" disabled={!entries.length} onClick={() => setClearOpen(true)}><Icon as={Trash2} size="sm" /> Clear history</Button>
         </div>
@@ -187,20 +199,31 @@ export function PagePanel({ state, bridge }: { state: BrowserState; bridge: Brow
               })}
             </div>
           </section>
-        )) : <EmptyState icon={<Icon as={Clock} size="lg" />} title="No history yet" description="Pages you visit will be grouped here by day." />}
+        )) : <EmptyState icon={<Icon as={Clock} size="lg" />} title={needle ? 'No matching history' : 'No history yet'}
+          description={needle ? 'Try a different page title or website address.' : 'Pages you visit will be grouped here by day.'} />}
         {clearOpen ? (
           <Modal label="Clear browsing history" onClose={() => setClearOpen(false)} width={460}>
             <div className="ui-modal__header">
               <div>
                 <span className="ui-modal__eyebrow">Privacy</span>
                 <h2 className="ui-modal__title">Clear history</h2>
-                <p className="ui-modal__description">Choose a range. This cannot be undone.</p>
+                <p className="ui-modal__description">This removes browsing history within the selected time range. Cookies, site storage and cached files will not be cleared. This action cannot be undone.</p>
               </div>
             </div>
-            <Picker label="Time range" value={dataRange} options={dataRangeOptions} onChange={setDataRange} />
+
+            <select
+              className="history-range-select"
+              aria-label="Time range"
+              value={dataRange}
+              onChange={(event) => setDataRange(event.target.value as typeof dataRange)}
+            >
+              {dataRangeOptions.map((option) => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
+            </select>
             <div className="modal-actions">
               <Button variant="ghost" onClick={() => setClearOpen(false)}>Cancel</Button>
-              <Button variant="primary" onClick={() => { bridge.dispatch({ type: 'clearBrowsingData', range: dataRange }); setClearOpen(false); }}>Clear data</Button>
+              <Button variant="primary" onClick={() => { bridge.dispatch({ type: 'clearHistory', range: dataRange }); setClearOpen(false); }}>Clear history</Button>
             </div>
           </Modal>
         ) : null}
@@ -209,7 +232,7 @@ export function PagePanel({ state, bridge }: { state: BrowserState; bridge: Brow
   };
 
   const renderBookmarks = (query: string) => {
-    const needle = query.toLowerCase();
+    const needle = query.trim().toLowerCase();
     const all = state.bookmarks ?? [];
     const folderFor = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return 'Other'; } };
     const folders = [...new Set(all.map((item) => folderFor(item.url)))].sort();
@@ -219,11 +242,11 @@ export function PagePanel({ state, bridge }: { state: BrowserState; bridge: Brow
       <div className="bookmarks-page">
         <div className="bookmark-layout">
           <aside className="folder-tree" aria-label="Bookmark folders">
-            <button type="button" className={`folder-row${bookmarkFolder === 'all' ? ' active' : ''}`} onClick={() => setBookmarkFolder('all')}>
+            <button type="button" className={`folder-row${bookmarkFolder === 'all' ? ' active' : ''}`} aria-pressed={bookmarkFolder === 'all'} onClick={() => setBookmarkFolder('all')}>
               <Icon as={Bookmark} size="sm" /><span>All bookmarks</span><b>{all.length}</b>
             </button>
             {folders.map((folder) => (
-              <button key={folder} type="button" className={`folder-row${bookmarkFolder === folder ? ' active' : ''}`} onClick={() => setBookmarkFolder(folder)}>
+              <button key={folder} type="button" className={`folder-row${bookmarkFolder === folder ? ' active' : ''}`} aria-pressed={bookmarkFolder === folder} onClick={() => setBookmarkFolder(folder)}>
                 <Icon as={Folder} size="sm" /><span>{folder}</span><b>{all.filter((item) => folderFor(item.url) === folder).length}</b>
               </button>
             ))}
@@ -275,7 +298,8 @@ export function PagePanel({ state, bridge }: { state: BrowserState; bridge: Brow
                   ))}
                 </div>
               )
-            ) : <EmptyState icon={<Icon as={Bookmark} size="lg" />} title="No bookmarks here" description="Press Ctrl+D on a page, or import a bookmark file." />}
+            ) : <EmptyState icon={<Icon as={Bookmark} size="lg" />} title={needle ? 'No matching bookmarks' : 'No bookmarks here'}
+                description={needle ? 'Try another search or select a different folder.' : 'Press Ctrl+D on a page, or import a bookmark file.'} />}
           </div>
         </div>
       </div>
@@ -283,7 +307,7 @@ export function PagePanel({ state, bridge }: { state: BrowserState; bridge: Brow
   };
 
   const renderPrivacyPage = (query: string) => {
-    const needle = query.toLowerCase();
+    const needle = query.trim().toLowerCase();
     const permissions = (['camera', 'microphone', 'location', 'notifications'] as const).filter((permission) => !needle || permission.includes(needle));
     return (
       <div className="privacy-page">
@@ -302,7 +326,7 @@ export function PagePanel({ state, bridge }: { state: BrowserState; bridge: Brow
           </div>
           <div className="stat-card">
             <span className="stat-card__icon"><Icon as={Database} size="md" /></span>
-            <div><small>Active site</small><strong>{state.activeSite ?? 'None'}</strong></div>
+            <div><small>Active site</small><strong>{state.activeSite?.trim() || 'None'}</strong></div>
           </div>
         </div>
         <SettingCard title="Protection" description="Filtering applies to eligible pages as they load.">
@@ -331,7 +355,19 @@ export function PagePanel({ state, bridge }: { state: BrowserState; bridge: Brow
         <SettingCard title="Browsing data">
           <SettingsRow label="Clear browsing data" description="History, cookies, site storage and cached files.">
             <Picker label="Time range" value={dataRange} options={dataRangeOptions} onChange={setDataRange} />
-            <Button variant="secondary" onClick={() => bridge.dispatch({ type: 'clearBrowsingData', range: dataRange })}>Clear data</Button>
+            <Button variant="secondary" onClick={() => setClearDataOpen(true)}>
+              Clear data
+            </Button>
+            {clearDataOpen ? (
+              <ClearDataDialog
+                rangeLabel={dataRangeOptions.find((option) => option.value === dataRange)?.label ?? 'All time'}
+                onCancel={() => setClearDataOpen(false)}
+                onConfirm={() => {
+                  bridge.dispatch({ type: 'clearBrowsingData', range: dataRange });
+                  setClearDataOpen(false);
+                }}
+              />
+            ) : null}
           </SettingsRow>
           <SettingsRow label="Site data" description="Inspect and clear stored data for websites.">
             <Button variant="secondary" onClick={() => bridge.dispatch({ type: 'openSiteData' })}>Inspect site data</Button>
